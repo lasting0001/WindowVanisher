@@ -2,9 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
+
+[assembly: AssemblyTitle("WindowVanisher")]
+[assembly: AssemblyProduct("WindowVanisher 窗口隐身器")]
+[assembly: AssemblyDescription("把任意窗口移出屏幕之外并隐藏其任务栏按钮")]
+[assembly: AssemblyCopyright("Copyright (C) 2026 Jun.li")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace WindowVanisher
 {
@@ -487,6 +495,9 @@ namespace WindowVanisher
         readonly List<WinItem> _items = new List<WinItem>();
         readonly Dictionary<IntPtr, SavedState> _vanished = new Dictionary<IntPtr, SavedState>();
         PickerForm _picker;
+        NotifyIcon _tray;
+        Icon _appIcon;
+        bool _balloonShown;
         bool _binding;
         Rectangle _closeRect, _minRect;
 
@@ -509,6 +520,7 @@ namespace WindowVanisher
             _fontItem = new Font("Microsoft YaHei UI", 9f);
 
             BuildUi();
+            BuildTray();
             RefreshList();
             UpdatePlaceholder();
         }
@@ -720,7 +732,7 @@ namespace WindowVanisher
         void Header_MouseDown(object sender, MouseEventArgs e)
         {
             if (_closeRect.Contains(e.Location)) { Close(); return; }
-            if (_minRect.Contains(e.Location)) { WindowState = FormWindowState.Minimized; return; }
+            if (_minRect.Contains(e.Location)) { HideToTray(); return; }
 
             Native.ReleaseCapture();
             Native.SendMessageW(Handle, 0x00A1, (IntPtr)2, IntPtr.Zero);   // WM_NCLBUTTONDOWN / HTCAPTION
@@ -1110,6 +1122,101 @@ namespace WindowVanisher
             RefreshList();
         }
 
+        // ================= 托盘 =================
+
+        void BuildTray()
+        {
+            try { _appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            catch { _appIcon = SystemIcons.Application; }
+
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Font = new Font("Microsoft YaHei UI", 9f);
+            menu.ShowImageMargin = false;
+
+            ToolStripMenuItem miShow = new ToolStripMenuItem("显示主窗口");
+            miShow.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
+            miShow.Click += delegate { ShowFromTray(); };
+
+            ToolStripMenuItem miRestore = new ToolStripMenuItem("全部恢复");
+            miRestore.Click += delegate
+            {
+                if (_vanished.Count == 0)
+                {
+                    Balloon("当前没有隐身的窗口。");
+                    return;
+                }
+                int n = _vanished.Count;
+                RestoreAll(true);
+                Balloon("已恢复 " + n + " 个窗口。");
+            };
+
+            ToolStripMenuItem miExit = new ToolStripMenuItem("退出");
+            miExit.Click += delegate { Close(); };
+
+            menu.Items.Add(miShow);
+            menu.Items.Add(miRestore);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(miExit);
+
+            _tray = new NotifyIcon();
+            _tray.Icon = _appIcon;
+            _tray.Text = "窗口隐身器";
+            _tray.ContextMenuStrip = menu;
+            _tray.DoubleClick += delegate { ShowFromTray(); };
+            _tray.Visible = true;
+        }
+
+        void Balloon(string text)
+        {
+            if (_tray == null) return;
+            try { _tray.ShowBalloonTip(2000, "窗口隐身器", text, ToolTipIcon.Info); }
+            catch { }
+        }
+
+        /// <summary>最小化到托盘：隐藏主窗口，程序继续在托盘运行。</summary>
+        void HideToTray()
+        {
+            if (!Visible) return;
+            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+            Hide();
+            if (!_balloonShown)
+            {
+                _balloonShown = true;
+                Balloon("已最小化到托盘，双击图标可重新打开。");
+            }
+        }
+
+        /// <summary>从托盘回到主窗口。</summary>
+        void ShowFromTray()
+        {
+            if (!Visible) Show();
+            if (WindowState != FormWindowState.Normal) WindowState = FormWindowState.Normal;
+            Activate();
+            BringToFront();
+            RefreshList();
+        }
+
+        const int WM_SYSCOMMAND = 0x0112;
+        const int SC_MINIMIZE = 0xF020;
+
+        protected override void WndProc(ref Message m)
+        {
+            // 系统菜单 / Win+↓ / 任务栏右键的「最小化」一律转为最小化到托盘
+            if (m.Msg == WM_SYSCOMMAND && (m.WParam.ToInt32() & 0xFFF0) == SC_MINIMIZE)
+            {
+                HideToTray();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            // 兜底：万一窗口真的被最小化了，也收进托盘
+            if (WindowState == FormWindowState.Minimized) HideToTray();
+        }
+
         // ================= 退出 =================
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -1117,6 +1224,12 @@ namespace WindowVanisher
             if (chkRestore != null && chkRestore.Checked && _vanished.Count > 0)
             {
                 RestoreAll(false);
+            }
+            if (_tray != null)
+            {
+                _tray.Visible = false;
+                _tray.Dispose();
+                _tray = null;
             }
             base.OnFormClosing(e);
         }
