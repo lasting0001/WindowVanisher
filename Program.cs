@@ -116,8 +116,6 @@ namespace WindowVanisher
         public static extern IntPtr SendMessageW(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")]
         public static extern bool ReleaseCapture();
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        public static extern IntPtr SendMessageStr(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
         [DllImport("dwmapi.dll")]
         public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, out int value, int size);
 
@@ -479,6 +477,7 @@ namespace WindowVanisher
         Panel header;
         Panel searchBox;
         TextBox txtFilter;
+        Label lblPlaceholder;
         ListBox list;
         Panel listCard;
         RoundButton btnRefresh, btnPick, btnVanish, btnRestore, btnAll;
@@ -511,17 +510,13 @@ namespace WindowVanisher
 
             BuildUi();
             RefreshList();
+            UpdatePlaceholder();
         }
 
-        protected override void OnShown(EventArgs e)
+        void UpdatePlaceholder()
         {
-            base.OnShown(e);
-            try
-            {
-                // 搜索框占位提示
-                Native.SendMessageStr(txtFilter.Handle, 0x1501, (IntPtr)1, "筛选窗口标题 / 进程名…");
-            }
-            catch { }
+            if (lblPlaceholder == null) return;
+            lblPlaceholder.Visible = txtFilter.Text.Length == 0 && !txtFilter.Focused;
         }
 
         protected override CreateParams CreateParams
@@ -571,10 +566,24 @@ namespace WindowVanisher
             txtFilter.Bounds = new Rectangle(12, 8, 356, 20);
             txtFilter.TextChanged += delegate
             {
-                searchBox.Invalidate();
+                UpdatePlaceholder();
                 BindList();
             };
+            txtFilter.GotFocus += delegate { UpdatePlaceholder(); };
+            txtFilter.LostFocus += delegate { UpdatePlaceholder(); };
             searchBox.Controls.Add(txtFilter);
+
+            lblPlaceholder = new Label();
+            lblPlaceholder.Text = "筛选窗口标题 / 进程名…";
+            lblPlaceholder.Font = new Font("Microsoft YaHei UI", 9f);
+            lblPlaceholder.ForeColor = Color.FromArgb(170, 178, 192);
+            lblPlaceholder.BackColor = Color.White;
+            lblPlaceholder.Bounds = new Rectangle(13, 9, 350, 18);
+            lblPlaceholder.TextAlign = ContentAlignment.MiddleLeft;
+            lblPlaceholder.Cursor = Cursors.IBeam;
+            lblPlaceholder.Click += delegate { txtFilter.Focus(); };
+            searchBox.Controls.Add(lblPlaceholder);
+            lblPlaceholder.BringToFront();
 
             // ---------- 按钮：刷新 / 拾取 ----------
             btnRefresh = MakeButton("刷新", 406, 92, 84, 32);

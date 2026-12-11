@@ -46,6 +46,7 @@ WindowVanisher/
 ├── build.bat         一键编译脚本（调用系统自带 csc.exe）
 ├── make-icon.ps1     用 System.Drawing 生成 app.ico
 ├── app.ico           应用图标（6 种尺寸）
+├── screenshot.png    界面截图
 ├── LICENSE           GPL-3.0 全文
 ├── README.md         使用说明
 └── ABOUT.md          本文件

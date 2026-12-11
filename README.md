@@ -4,6 +4,8 @@
 
 一个只有 48 KB 的 Windows 小工具。选中任意程序窗口，一键把它挪到屏幕可视范围之外，并从任务栏上抹掉——但它并没有被最小化，程序依然照常运行。需要时可以一键精确还原到原来的位置、尺寸和窗口状态。
 
+![界面预览](screenshot.png)
+
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%207%2B-lightgrey)
 ![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4.0%2B-512BD4)
